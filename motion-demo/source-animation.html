@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#000}
+  #stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:#14130F;
+         font-family:'Inter Display','Inter',sans-serif;font-weight:800;color:#14130F}
+  .abs{position:absolute}
+  .full{position:absolute;left:0;top:0;width:1920px;height:1080px}
+  .tile{position:absolute;width:108px;height:108px;will-change:transform}
+  .ring{position:absolute;left:840px;top:420px;width:240px;height:240px;border:3px solid #F4EFE6;border-radius:50%;box-sizing:border-box}
+  .hero{position:absolute;left:840px;top:420px;width:240px;height:240px;background:#D97757}
+  .mask{overflow:hidden;white-space:nowrap;padding:.04em 0 .22em;margin-bottom:-.2em}
+  .mask>span{display:block;will-change:transform}
+  .big{font-size:236px;letter-spacing:-0.05em;line-height:1}
+  .hud{position:absolute;padding:9px 16px;border-radius:99px;transition:none;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+  .tag{left:64px;top:50px;height:26px;width:260px}
+  .tag span{position:absolute;left:16px;top:9px;white-space:nowrap}
+  #word{font-size:400px;letter-spacing:-0.06em;line-height:1;white-space:nowrap}
+  #word i{display:inline-block;font-style:normal;will-change:transform}
+  #sub{font-size:34px;font-weight:600;letter-spacing:.02em;text-align:center;width:1920px;left:0;top:700px}
+  .dot{position:absolute;top:810px;width:34px;height:34px;border-radius:50%}
+</style></head>
+<body>
+<div id="stage">
+  <!-- scene 1 + 2 -->
+  <div class="full" id="grid"></div>
+  <div id="rings"></div>
+  <div class="hero" id="hero"></div>
+
+  <!-- transitions -->
+  <div class="full" id="floodO" style="background:#D97757"></div>
+  <div class="full" id="floodC" style="background:#F4EFE6"></div>
+
+  <!-- scene 3 -->
+  <svg class="full" id="deco" viewBox="0 0 1920 1080" fill="none" stroke="#14130F" stroke-opacity=".16" stroke-width="5">
+    <g id="sq1"><rect x="-260" y="-260" width="520" height="520" rx="40"/></g>
+    <g id="sq2"><rect x="-180" y="-180" width="360" height="360" rx="30"/></g>
+    <g id="sq3"><rect x="-100" y="-100" width="200" height="200" rx="20"/></g>
+    <circle id="dc" r="52" fill="#3FB5A3" stroke="none"/>
+  </svg>
+  <div class="abs" style="left:120px;top:262px">
+    <div class="mask big" id="l1"><span>Pas de script.</span></div>
+    <div class="mask big" id="l2"><span>Juste un <b id="geste" style="font-weight:800;color:#D97757">geste.</b></span></div>
+    <svg id="uline" class="abs" width="620" height="30" viewBox="0 0 700 30" style="left:910px;top:528px;overflow:visible" fill="none" stroke="#14130F" stroke-width="12" stroke-linecap="round">
+      <path id="ulp" d="M4 16 C 120 2, 240 28, 360 14 S 600 6, 696 16" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    </svg>
+  </div>
+
+  <!-- scene 4 -->
+  <div class="full" id="inkW" style="background:#14130F"></div>
+  <div class="full" id="orgW" style="background:#D97757"></div>
+  <div class="abs" style="left:0;top:250px;width:1920px;text-align:center">
+    <div class="mask" id="wordMask" style="display:inline-block;padding:0 40px 30px"><div id="word"></div></div>
+  </div>
+  <svg id="spark" class="abs" width="200" height="200" viewBox="-1 -1 2 2" style="left:1560px;top:210px;overflow:visible">
+    <path fill="#14130F" d="M0,-1 C0.08,-0.3 0.3,-0.08 1,0 C0.3,0.08 0.08,0.3 0,1 C-0.08,0.3 -0.3,0.08 -1,0 C-0.3,-0.08 -0.08,-0.3 0,-1Z"/>
+  </svg>
+  <div class="hud" id="sub" style="font-size:36px;letter-spacing:.01em;text-transform:none;font-weight:600;color:#14130F">
+    Motion design · 100&nbsp;% code · 1920×1080 · 60&nbsp;i/s</div>
+  <div id="dots"></div>
+
+  <!-- HUD -->
+  <div class="hud tag" id="tag">
+    <span>01 — Forme</span><span>02 — Rythme</span><span>03 — Message</span><span>04 — Signature</span>
+  </div>
+  <div class="hud" id="tc" style="right:64px;top:50px"></div>
+  <div class="abs" id="pbBg" style="left:80px;top:1000px;width:1760px;height:3px;opacity:.25"></div>
+  <div class="abs" id="pb" style="left:80px;top:1000px;width:0;height:3px"></div>
+</div>
+
+<script>
+const T=12.5, FPS=60;
+const C={ink:'#14130F',cream:'#F4EFE6',orange:'#D97757',teal:'#3FB5A3',gold:'#F2B544',lav:'#8C7AE6'};
+const pal=[C.orange,C.cream,C.teal,C.gold,C.lav];
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const prog=(t,s,d)=>clamp((t-s)/d);
+const E={
+  outCubic:x=>1-Math.pow(1-x,3),
+  inCubic:x=>x*x*x,
+  inOutCubic:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,
+  inOutQuart:x=>x<.5?8*x*x*x*x:1-Math.pow(-2*x+2,4)/2,
+  outExpo:x=>x>=1?1:1-Math.pow(2,-10*x),
+  outBack:x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)},
+  outElastic:x=>x===0?0:x===1?1:Math.pow(2,-10*x)*Math.sin((x*10-.75)*(2*Math.PI/3))+1,
+};
+const $=id=>document.getElementById(id);
+const mod=(a,n)=>((a%n)+n)%n;
+
+// grid tiles 16x9 of 120px
+const grid=$('grid'), tiles=[];
+for(let j=0;j<9;j++)for(let i=0;i<16;i++){
+  const el=document.createElement('div');el.className='tile';
+  el.style.left=(i*120+6)+'px';el.style.top=(j*120+6)+'px';
+  grid.appendChild(el);
+  tiles.push({el,d:Math.hypot(i+.5-8,j+.5-4.5)});
+}
+// rings
+const rings=[];for(let k=0;k<4;k++){const r=document.createElement('div');r.className='ring';$('rings').appendChild(r);rings.push(r)}
+// word letters
+'Claude'.split('').forEach(ch=>{const i=document.createElement('i');i.textContent=ch;$('word').appendChild(i)});
+const letters=[...$('word').children];
+// dots
+const dots=pal.concat([]).map((c,k)=>{const d=document.createElement('div');d.className='dot';d.style.background=[C.ink,C.cream,C.teal,C.gold,C.lav][k];d.style.left=(960-5*34/2-4*11+k*(34+22))+'px';$('dots').appendChild(d);return d});
+
+function render(t){
+  const stage=$('stage');
+  // ---------- HERO + RINGS ----------
+  const pop=E.outBack(prog(t,.15,.75));
+  const morph=E.inOutCubic(prog(t,1.55,.95));
+  const out=1-E.inCubic(prog(t,2.85,.4));
+  const hero=$('hero');
+  const breathe=1+.04*Math.sin(t*5)*prog(t,.9,.3)*(1-morph);
+  hero.style.transform=`scale(${Math.max(0,pop*out*breathe)}) rotate(${morph*180}deg)`;
+  hero.style.borderRadius=lerp(120,28,morph)+'px';
+  rings.forEach((r,k)=>{
+    const e=E.outCubic(prog(t,.85+k*.17,1.5));
+    r.style.transform=`scale(${1+e*5.2})`;
+    r.style.opacity=(e>0&&e<1)?.55*(1-e):0;
+  });
+
+  // ---------- GRID ----------
+  tiles.forEach((o,n)=>{
+    const d=o.d;
+    const intro=E.outBack(prog(t,2.95+d*.055,.6));
+    const w=.5+.5*Math.sin(t*3.4-d*.85);
+    const amp=lerp(.28,.98,w);
+    const s=Math.max(0,intro*amp);
+    const rad=lerp(54,16,w);
+    const rot=(1-w)*90;
+    o.el.style.transform=`scale(${s}) rotate(${rot}deg)`;
+    o.el.style.borderRadius=rad+'px';
+    o.el.style.background=pal[mod(Math.floor(d*.9-t*1.6),5)];
+  });
+
+  // ---------- FLOODS (orange ring then cream) ----------
+  const r1=1250*E.inOutCubic(prog(t,5.6,.95));
+  const r2=1250*E.inOutCubic(prog(t,5.72,.95));
+  $('floodO').style.clipPath=`circle(${r1}px at 50% 50%)`;
+  $('floodC').style.clipPath=`circle(${r2}px at 50% 50%)`;
+
+  // ---------- SCENE 3 ----------
+  const dIn=E.outExpo(prog(t,6.45,1.0));
+  const dOut=E.inCubic(prog(t,8.85,.5));
+  const ds=dIn*(1-dOut);
+  const cx=1560,cy=540;
+  $('sq1').setAttribute('transform',`translate(${cx} ${cy}) rotate(${(t-6.4)*18}) scale(${ds})`);
+  $('sq2').setAttribute('transform',`translate(${cx} ${cy}) rotate(${-(t-6.4)*28+20}) scale(${ds})`);
+  $('sq3').setAttribute('transform',`translate(${cx} ${cy}) rotate(${(t-6.4)*46+40}) scale(${ds})`);
+  const orb=(t-6.4)*2.2;
+  $('dc').setAttribute('transform',`translate(${cx+Math.cos(orb)*270} ${cy+Math.sin(orb)*270}) scale(${ds})`);
+
+  const m1=1-E.outExpo(prog(t,6.65,.85)), m2=1-E.outExpo(prog(t,6.8,.85));
+  const x1=E.inCubic(prog(t,8.8,.5)), x2=E.inCubic(prog(t,8.88,.5));
+  $('l1').firstElementChild.style.transform=`translateY(${m1*115-x1*115}%)`;
+  $('l2').firstElementChild.style.transform=`translateY(${m2*115-x2*115}%)`;
+  $('ulp').setAttribute('stroke-dashoffset',1-E.inOutCubic(prog(t,7.7,.65))+E.inCubic(prog(t,8.8,.4)));
+  $('uline').style.opacity=1-prog(t,8.85,.2);
+  $('uline').querySelector('path').setAttribute('stroke',C.ink);
+
+  // ---------- SCENE 4 ----------
+  const wy=1-E.inOutQuart(prog(t,9.2,.85));
+  const wy2=1-E.inOutQuart(prog(t,9.3,.85));
+  $('inkW').style.clipPath=`inset(${wy*100}% 0 0 0)`;
+  $('orgW').style.clipPath=`inset(${wy2*100}% 0 0 0)`;
+  letters.forEach((el,k)=>{
+    const e=E.outExpo(prog(t,10.0+k*.065,.9));
+    el.style.transform=`translateY(${(1-e)*118}%) rotate(${(1-e)*7}deg)`;
+  });
+  const ws=1+.012*prog(t,10.9,1.6)*(t-10.9);
+  $('wordMask').style.transform=`scale(${ws})`;
+  const sp=E.outBack(prog(t,10.55,.7));
+  $('spark').style.transform=`scale(${sp}) rotate(${(t-10.55)*55}deg)`;
+  $('spark').style.transformOrigin='100px 100px';
+  const sb=E.outCubic(prog(t,10.85,.7));
+  $('sub').style.opacity=sb; $('sub').style.transform=`translateY(${(1-sb)*26}px)`;
+  dots.forEach((d,k)=>{
+    const e=E.outBack(prog(t,11.1+k*.08,.55));
+    const bob=Math.sin(t*4+k*.9)*7*prog(t,11.7,.4);
+    d.style.transform=`translateY(${bob}px) scale(${e})`;
+  });
+
+  // ---------- HUD ----------
+  const ink=t>=9.55?C.ink:(t>=6.05?C.ink:C.cream);
+  const hudCol=(t>=5.6&&t<6.05)?C.ink:ink;
+  const hudColor = t>=6.05?C.ink:C.cream;
+  document.querySelectorAll('.hud:not(#sub)').forEach(h=>h.style.color=hudColor);
+  const pill=t<6.05?'rgba(20,19,15,.85)':'transparent';
+  $('tag').style.background=pill;$('tc').style.background=pill;
+  $('pb').style.background=hudColor; $('pbBg').style.background=hudColor;
+  $('pb').style.width=(1760*clamp(t/T))+'px';
+  const win=[[.35,5.5],[3.1,5.9],[6.45,9.3],[10.0,13]];
+  const labels=$('tag').children;
+  // scene indices: 0 Forme, 1 Rythme, 2 Message, 3 Signature
+  const sc=t<3.1?0:t<6.1?1:t<9.7?2:3;
+  [...labels].forEach((s,k)=>{
+    const on=k===sc;
+    const start=[.35,3.1,6.5,10.0][k];
+    const e=on?E.outExpo(prog(t,start,.5)):0;
+    s.style.opacity=on?e:0;
+    s.style.transform=`translateY(${(1-e)*16}px)`;
+  });
+  const sec=Math.min(T,t);
+  $('tc').textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(Math.floor(sec%60)).padStart(2,'0')+':'+String(Math.floor((sec%1)*FPS)).padStart(2,'0');
+}
+window.render=render; window.T=T; window.FPS=FPS;
+render(0);
+</script>
+</body></html>
