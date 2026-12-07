@@ -3,6 +3,7 @@
 
 Style "papier découpé" : feuilles texturées, bords déchirés, photos scotchées avec ombre portée,
 marqueur irrégulier, tremblement stop-motion (15 i/s), typo massive et graphiques Vox.
+Filtres photo (trame de points, bichromie, noir et blanc -> couleur), 6 transitions, flashs, confettis, glitch.
 
 Rendu 100 % code : Pillow + numpy pour l'image, ffmpeg pour l'assemblage.
 Les photos sont lues dans video/photos/ (1.png 2.webp 3.png 4.webp 5.png), ou PHOTOS_DIR.
@@ -19,7 +20,7 @@ import wave
 from multiprocessing import Pool
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H, FPS, DUR = 1920, 1080, 30, 90
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -376,6 +377,178 @@ def chapter(im, label, t, color=None, y=46):
     tracked(im, (x1 - 24, y + 2), label, f, WHITE if dark else INK, 1.0, 6, "r")
 
 
+
+# ---------------------------------------------------------------- filtres & effets
+def gray3(img):
+    return img.convert("L").convert("RGB")
+
+
+def duotone(img, dark, light):
+    return ImageOps.colorize(ImageOps.autocontrast(img.convert("L"), cutoff=2), dark, light)
+
+
+def halftone(img, dark, light, cell=9):
+    """Trame de points façon impression (typique Vox)."""
+    g = img.convert("L")
+    w, h = g.size
+    small = np.asarray(g.resize((w // cell + 1, h // cell + 1), Image.BILINEAR), np.float32) / 255
+    big = np.kron(small, np.ones((cell, cell), np.float32))[:h, :w]
+    yy, xx = np.mgrid[0:cell, 0:cell]
+    d = np.hypot(xx - (cell - 1) / 2, yy - (cell - 1) / 2) / (cell * 0.72)
+    tile = np.tile(d, (h // cell + 1, w // cell + 1))[:h, :w]
+    ink = tile < (1 - big) * 1.05
+    arr = np.where(ink[:, :, None], np.array(dark, np.uint8), np.array(light, np.uint8))
+    return Image.fromarray(arr.astype(np.uint8))
+
+
+def reveal(img, p, c0=(30, 12, 60), c1=YELLOW, target=None):
+    """Photo qui se "développe" : trame de points, puis bichromie, puis couleur."""
+    tgt = img if target is None else target
+    if p >= 1:
+        return tgt
+    p = max(0.0, p)
+    ht, du = halftone(img, c0, c1), duotone(img, c0, c1)
+    if p < 0.5:
+        return Image.blend(ht, du, eo(p / 0.5))
+    return Image.blend(du, tgt, eo((p - 0.5) / 0.5))
+
+
+def flash(im, a, color=WHITE):
+    return Image.blend(im, Image.new("RGB", im.size, color), clamp(a)) if a > 0 else im
+
+
+def punch(im, s):
+    if s <= 1.0005:
+        return im
+    cw, ch = W / s, H / s
+    x0, y0 = (W - cw) / 2, (H - ch) / 2
+    return im.resize((W, H), Image.BICUBIC, box=(x0, y0, x0 + cw, y0 + ch))
+
+
+def rgb_split(im, d):
+    d = int(d)
+    if d <= 0:
+        return im
+    a = np.asarray(im).copy()
+    a[:, :, 0] = np.roll(a[:, :, 0], d, 1)
+    a[:, :, 2] = np.roll(a[:, :, 2], -d, 1)
+    return Image.fromarray(a)
+
+
+CONF = [YELLOW, VIOLET, WHITE, (255, 120, 160), (120, 200, 255)]
+
+
+def confetti(im, t0, t, n, seed, origin, spread=1.0):
+    """Éclats de papier coloré."""
+    dt = t - t0
+    if dt < 0 or dt > 2.6:
+        return
+    d = ImageDraw.Draw(im)
+    for k in range(n):
+        ang = -math.pi / 2 + jr(k, seed, 1) * 2.6 * spread
+        sp = 500 + 700 * (jr(k, seed, 2) + 0.5)
+        x = origin[0] + sp * math.cos(ang) * dt * 0.9
+        y = origin[1] + sp * math.sin(ang) * dt * 0.9 + 0.5 * 1400 * dt * dt
+        rot = jr(k, seed, 3) * 6 * math.pi * dt + k
+        w, h = 16 + 10 * (jr(k, seed, 4) + 0.5), 8 + 6 * (jr(k, seed, 5) + 0.5)
+        pts = [(x + cx * math.cos(rot) - cy * math.sin(rot), y + cx * math.sin(rot) + cy * math.cos(rot))
+               for cx, cy in ((-w, -h), (w, -h), (w, h), (-w, h))]
+        d.polygon(pts, fill=CONF[k % 5])
+
+
+# ---------------------------------------------------------------- transitions
+def tr_diag(a, b, q):
+    """Déchirure diagonale avec bande de papier blanc."""
+    X = lerp(-500, W + 500, eio(q))
+    n = 28
+    edge = [(X + (k / n - 0.5) * 380 + 20 * jr(k, int(q * 20)), H * k / n) for k in range(n + 1)]
+    m = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m).polygon([(-10, 0)] + edge + [(-10, H)], fill=255)
+    out = Image.composite(b, a, m)
+    d = ImageDraw.Draw(out)
+    d.polygon([(x + 12, y + 8) for x, y in edge] + [(x + 52, y + 8) for x, y in reversed(edge)], fill=(20, 20, 24))
+    d.polygon(edge + [(x + 34, y) for x, y in reversed(edge)], fill=(250, 247, 240))
+    return out
+
+
+def tr_iris(a, b, q):
+    """Iris en papier déchiré cerclé de jaune."""
+    R = lerp(0, 1350, eio(q))
+    n = 90
+    pts = [(W / 2 + (R + 16 * jr(k, int(q * 30))) * math.cos(2 * math.pi * k / n),
+            H / 2 + (R + 16 * jr(k, int(q * 30))) * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    m = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    out = Image.composite(b, a, m)
+    if 0.02 < q < 0.98:
+        ImageDraw.Draw(out).line(pts + [pts[0]], fill=YELLOW, width=30, joint="curve")
+        ImageDraw.Draw(out).line(pts + [pts[0]], fill=INK, width=6, joint="curve")
+    return out
+
+
+def tr_strips(a, b, q):
+    """Bandes verticales de papier qui se déplient en cascade."""
+    n, sw = 8, W // 8
+    m = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(m)
+    caps = []
+    for i in range(n):
+        s = clamp((q * 1.7 - i * 0.1) / 0.7)
+        hh = H * eo(s)
+        x = i * sw
+        if i % 2 == 0:
+            d.rectangle((x, 0, x + sw, hh), fill=255)
+            caps.append((x, hh - 16, x + sw, hh, s))
+        else:
+            d.rectangle((x, H - hh, x + sw, H), fill=255)
+            caps.append((x, H - hh, x + sw, H - hh + 16, s))
+    out = Image.composite(b, a, m)
+    dd = ImageDraw.Draw(out)
+    for (x0, y0, x1, y1, s) in caps:
+        if 0.02 < s < 0.98:
+            dd.rectangle((x0, y0, x1 - 4, y1), fill=YELLOW)
+    return out
+
+
+def tr_slide(a, b, q):
+    out = (a if q < 0.5 else b).copy()
+    for col, delay in ((INK, 0.0), (YELLOW, 0.07)):
+        qq = clamp(q - delay, 0, 1 - delay) / (1 - delay)
+        left = -W - 40 + (2 * W + 80) * qq
+        pap(out, (left, -30, left + W + 80, H + 30), col, amp=9.0, step=44)
+    return out
+
+
+def tr_zoom(a, b, q):
+    """Zoom traversant avec flash blanc."""
+    if q < 0.5:
+        im = punch(a, 1 + 0.7 * eo(q / 0.5)).filter(ImageFilter.GaussianBlur(12 * q / 0.5))
+    else:
+        u = (q - 0.5) / 0.5
+        im = punch(b, 1 + 0.25 * (1 - eo(u))).filter(ImageFilter.GaussianBlur(12 * (1 - u)))
+    return flash(im, 0.9 * math.sin(math.pi * q))
+
+
+def tr_glitch(a, b, q):
+    """Glitch : bandes décalées et canaux RGB séparés."""
+    base = a if q < 0.5 else b
+    amt = math.sin(math.pi * q)
+    arr = np.asarray(base).copy()
+    bo = int(q * 30)
+    for k in range(10):
+        y0 = int((jr(k, bo, 1) + 0.5) * H)
+        hh = int((jr(k, bo, 2) + 0.5) * 90) + 10
+        dx = int(jr(k, bo, 3) * 1200 * amt)
+        arr[y0:y0 + hh] = np.roll(arr[y0:y0 + hh], dx, axis=1)
+    arr[:, :, 0] = np.roll(arr[:, :, 0], int(34 * amt), 1)
+    arr[:, :, 2] = np.roll(arr[:, :, 2], -int(34 * amt), 1)
+    return Image.fromarray(arr)
+
+
+TRANS = {1: tr_diag, 2: tr_iris, 3: tr_strips, 4: tr_slide, 5: tr_zoom, 6: tr_glitch}
+TR_HALF = 0.35
+
+
 # ---------------------------------------------------------------- scènes
 SC = [(0, 10), (10, 22), (22, 34), (34, 43), (43, 57), (57, 75), (75, 90)]
 
@@ -383,7 +556,7 @@ SC = [(0, 10), (10, 22), (22, 34), (34, 43), (43, 57), (57, 75), (75, 90)]
 def sA(t):
     """Ouverture : photo-papier scotchée sur feuille violette, phrases-chocs, carton titre."""
     im = bg(VIOLET, t, VIOLET_D, 0)
-    card(im, kb(4, eio(P(t, 0, 10)), 1.0, 1.14, (0.55, 0.5), (0.55, 0.45), size=(860, 523)), 1040, 250, P(t, 0.3, 0.8), 2.5)
+    card(im, reveal(kb(4, eio(P(t, 0, 10)), 1.0, 1.14, (0.55, 0.5), (0.55, 0.45), size=(860, 523)), P(t, 0.5, 1.6)), 1040, 250, P(t, 0.3, 0.8), 2.5)
     lines = [("20 ANS.", 1.7, 3.2), ("DANOIS.", 3.2, 4.7), ("RECORD\nDU CLUB.", 4.7, 6.2)]
     for s_, a0, a1 in lines:
         pin, pout = P(t, a0, 0.5), P(t, a1 - 0.35, 0.35)
@@ -394,6 +567,9 @@ def sA(t):
         text(im, (110, 530), "JØRGENSEN", F("Black", 140), WHITE, P(t, 6.9, 0.7))
         hl(im, 108, 706, 895, 18, P(t, 7.6, 0.7))
         tracked(im, (118, 770), "MILIEU  ·  DANEMARK  ·  TOULOUSE FC", F("Medium", 26), LAV, eo(P(t, 8.2, 0.6)), 7)
+    if 6.5 <= t < 6.8:
+        u = 1 - (t - 6.5) / 0.3
+        im = rgb_split(flash(im, 0.35 * u), 16 * u)
     return im, 0
 
 
@@ -402,7 +578,7 @@ def sB(t):
     im = bg((243, 238, 226), t, (232, 224, 206), 1)
     chapter(im, "I · LE RECORD", t, INK)
     text(im, (100, 60), "UN RECORD.", F("Black", 130), INK, P(t, 0.1, 0.6))
-    card(im, kb(1, P(t, 0, 12), 1.0, 1.06, (0.5, 0.5), (0.5, 0.45), size=(820, 460)), 100, 250, P(t, 0.5, 0.7), -2.5)
+    card(im, reveal(kb(1, P(t, 0, 12), 1.0, 1.06, (0.5, 0.5), (0.5, 0.45), size=(820, 460)), P(t, 0.7, 1.5)), 100, 250, P(t, 0.5, 0.7), -2.5)
     text(im, (112, 800), "La présentation officielle au club", F("Medium", 30), (110, 100, 130), P(t, 1.6, 0.6), rise=10)
     x0, sc = 1070, 70
     hl(im, 1052, 236, F("Black", 88).getlength("19 AOÛT 2026") + 28, 96, P(t, 1.0, 0.6))
@@ -424,6 +600,9 @@ def sB(t):
         pap(im, (x0 + 7.5 * sc, 660, x0 + end * sc, 720), (160, 120, 205), shadow=False)
     text(im, (1820, 985), "Flashscore · Maxifoot · Wikipedia — bonus compris, montant selon les sources",
          F("Medium", 24), (110, 100, 130), P(t, 7.0, 0.6), "r", rise=0)
+    confetti(im, 6.6, t, 80, 1, (1700, 960))
+    if 6.6 <= t < 6.95:
+        im = flash(im, 0.3 * (1 - (t - 6.6) / 0.35), YELLOW)
     return im, 0
 
 
@@ -433,7 +612,7 @@ def sC(t):
     chapter(im, "II · LE PARCOURS", t)
     text(im, (100, 60), "LE PARCOURS", F("Black", 110), YELLOW, P(t, 0.1, 0.6))
     text(im, (104, 190), "Du Danemark à la Haute-Garonne", F("Medium", 44), (200, 200, 212), P(t, 0.6, 0.6))
-    card(im, kb(3, P(t, 0, 12), 1.0, 1.1, (0.45, 0.4), (0.45, 0.36), size=(620, 420)), 1180, 130, P(t, 0.5, 0.7), 2.0)
+    card(im, reveal(kb(3, P(t, 0, 12), 1.0, 1.1, (0.45, 0.4), (0.45, 0.36), size=(620, 420)), P(t, 0.7, 1.5), (20, 10, 40), (255, 226, 0)), 1180, 130, P(t, 0.5, 0.7), 2.0)
     f = F("Black", 88)
     text(im, (100, 330), "À 20 ans,", f, WHITE, P(t, 3.6, 0.5))
     text(im, (100, 428), "il rejoint", f, WHITE, P(t, 4.0, 0.5))
@@ -493,7 +672,10 @@ def sE(t):
     """Les débuts : grande photo-papier + liste."""
     im = bg((243, 238, 226), t, (232, 224, 206), 5)
     chapter(im, "IV · LES DÉBUTS", t, INK)
-    card(im, kb(2, eio(P(t, 0, 14)), 1.0, 1.2, (0.5, 0.5), (0.44, 0.5), size=(900, 600)), 940, 215, P(t, 0.4, 0.8), -1.5)
+    raw = kb(2, eio(P(t, 0, 14)), 1.0, 1.2, (0.5, 0.5), (0.44, 0.5), size=(900, 600))
+    stage = reveal(raw, P(t, 0.5, 1.4), (20, 10, 40), YELLOW, target=gray3(raw))
+    col = P(t, 2.6, 0.6)
+    card(im, Image.blend(stage, raw, col) if col > 0 else stage, 940, 215, P(t, 0.4, 0.8), -1.5)
     f = F("Black", 92)
     text(im, (100, 150), "LYON 2–0", f, INK, P(t, 1.2, 0.6))
     text(im, (100, 246), "TOULOUSE", f, INK, P(t, 1.5, 0.6))
@@ -511,6 +693,8 @@ def sE(t):
         pap(im, (100, 880, 100 + (F("Black", 54).getlength("Un début remarqué.") + 60) * eo(P(t, 10.0, 0.5)), 960), YELLOW, amp=3.0)
         text(im, (130, 888), "Un début remarqué.", F("Black", 54), INK, P(t, 10.3, 0.4), rise=0)
     text(im, (1820, 985), "Flashscore · Maxifoot", F("Medium", 26), GREY, P(t, 6.0, 0.6), "r", rise=0)
+    if 2.6 <= t < 3.0:
+        im = flash(im, 0.4 * (1 - (t - 2.6) / 0.4), YELLOW)
     return im, 0
 
 
@@ -564,7 +748,7 @@ def sF(t):
         else:
             text(im, (x, y + 78), nm, F("Bold", 38), col, pp, "m", rise=-20)
         if star:
-            card(im, kb(4, P(t, 0, 18), 1.0, 1.08, (0.5, 0.4), (0.5, 0.4), size=(440, 268)), 1380, 40,
+            card(im, reveal(kb(4, P(t, 0, 18), 1.0, 1.08, (0.5, 0.4), (0.5, 0.4), size=(440, 268)), P(t, 1.5 + 79 / 90 * 12, 1.6)), 1380, 40,
                  P(clock, 79, 1.3), 2.5)
     if t > 14.0:
         f = F("Black", 72)
@@ -572,6 +756,16 @@ def sF(t):
         hl(im, 100 + f.getlength(pre) - 6, 866, f.getlength("3e but du TFC") + 12, 82, P(t, 14.4, 0.5))
         text(im, (100, 860), pre, f, WHITE, P(t, 14.0, 0.5))
         text(im, (100 + f.getlength(pre), 860), "3e but du TFC", f, INK if t > 14.9 else WHITE, P(t, 14.0, 0.5))
+    tg = 1.5 + 79 / 90 * 12
+    dg = t - tg
+    if 0 <= dg < 2.6:
+        confetti(im, tg, t, 100, 3, (1600, 330))
+    if 0 <= dg < 0.5:
+        im = punch(im, 1 + 0.05 * (1 - dg / 0.5))
+    if 0 <= dg < 0.4:
+        im = flash(im, 0.45 * (1 - dg / 0.4), YELLOW)
+    if 0 <= dg < 0.25:
+        im = rgb_split(im, 18 * (1 - dg / 0.25))
     return im, 0
 
 
@@ -581,7 +775,7 @@ _bgG = {}
 def sG(t):
     """Final : photo annotée au marqueur, puis carton de fin."""
     im = bg(VIOLET, t, VIOLET_D, 7)
-    ph = kb(5, 0, size=(853, 640))
+    ph = reveal(kb(5, 0, size=(853, 640)), P(t, 0.5, 1.6))
     cx0, cy0, brd = 100, 215, 14
     card(im, ph, cx0, cy0, P(t, 0.3, 0.8), 0, jit=False)
     chapter(im, "VI · LE NUMÉRO 8", t, y=40)
@@ -620,6 +814,8 @@ def sG(t):
         hl(im, W / 2 - 330, 730, 660, 16, P(t, 10.0, 0.7))
         text(im, (W / 2, 960), "Sources : Flashscore, Maxifoot, Ligue1.com, Wikipedia. Montants et statistiques : selon les sources.",
              F("Medium", 24), (170, 160, 190), P(t, 10.6, 0.6), "m", rise=0)
+    if 8.4 <= t < 8.7:
+        im = rgb_split(im, 20 * (1 - (t - 8.4) / 0.3))
     fade = P(t, 14.0, 1.0)
     if fade > 0:
         im = Image.blend(im, Image.new("RGB", (W, H), BLACK), fade)
@@ -630,24 +826,18 @@ SCENES = [sA, sB, sC, sD, sE, sF, sG]
 
 
 # ---------------------------------------------------------------- assemblage d'une image
-def wipe(im, T):
-    for (a, b) in SC[1:]:
-        q = (T - (a - 0.3)) / 0.6
-        if 0 <= q <= 1:
-            for col, delay in ((INK, 0.0), (YELLOW, 0.07)):
-                qq = clamp(q - delay, 0, 1 - delay) / (1 - delay)
-                left = -W - 40 + (2 * W + 80) * qq
-                pap(im, (left, -30, left + W + 80, H + 30), col, amp=9.0, step=44)
-            break
-    return im
-
-
 def frame(i):
     T = i / FPS
     _BOIL[0] = int(T * 8)
+    for bi in range(1, len(SC)):
+        c = SC[bi][0]
+        if c - TR_HALF <= T <= c + TR_HALF:
+            q = (T - (c - TR_HALF)) / (2 * TR_HALF)
+            pa = SCENES[bi - 1](T - SC[bi - 1][0])[0]
+            nb = SCENES[bi](T - SC[bi][0])[0]
+            return TRANS[bi](pa, nb, q)
     k = max(j for j, (a, b) in enumerate(SC) if T >= a)
-    im, _ = SCENES[k](T - SC[k][0])
-    return wipe(im, T)
+    return SCENES[k](T - SC[k][0])[0]
 
 
 def render_bytes(i):
