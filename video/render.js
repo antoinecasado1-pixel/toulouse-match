@@ -10,19 +10,22 @@ for (const s of ['reverson', 'oniel', 'heerkens', 'konadu']) for (const e of ext
   const f = path.join(ROOT, 'assets/players', `${s}.${e}`); if (fs.existsSync(f)) { players[s] = 'file://' + f; break }
 }
 // clips: assets/clips/*.mp4|mov -> extracted frames (first 3 files, 8s each from --ss 0)
-const clips = [];
+let reel = null;
 const cdir = path.join(ROOT, 'assets/clips');
-const files = fs.readdirSync(cdir).filter(f => /\.(mp4|mov|mkv|webm)$/i.test(f)).sort().slice(0, 3);
-files.forEach((f, i) => {
-  const d = path.join(ROOT, '.frames', 'clip' + (i + 1)); fs.mkdirSync(d, { recursive: true });
+const files = fs.readdirSync(cdir).filter(f => /\.(mp4|mov|mkv|webm)$/i.test(f)).sort();
+if (files.length) {
+  const f = files[0], d = path.join(ROOT, '.frames', 'reel'); fs.mkdirSync(d, { recursive: true });
   if (!fs.existsSync(path.join(d, 'f_0001.jpg')))
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(cdir, f), '-t', '10', '-vf', 'fps=30,scale=1120:630:force_original_aspect_ratio=increase,crop=1120:630', '-q:v', '3', path.join(d, 'f_%04d.jpg')]);
-  clips.push({ dir: 'file://' + d, n: fs.readdirSync(d).length });
-});
-console.log('players:', Object.keys(players), 'clips:', clips.length);
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', path.join(cdir, f), '-vf', 'fps=30,scale=800:1066', '-q:v', '3', path.join(d, 'f_%04d.jpg')]);
+  const n = fs.readdirSync(d).length, sec = n / 30;
+  // trois départs répartis dans le montage pour que les cartes montrent des moments différents
+  reel = { dir: 'file://' + d, n, offsets: [0, sec * 0.34, sec * 0.67] };
+}
+const clips = reel;
+console.log('players:', Object.keys(players), 'reel:', reel && reel.n);
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
-  await p.addInitScript(a => { window.ASSETS = a }, { players, clips });
+  await p.addInitScript(a => { window.ASSETS = a }, { players, reel });
   await p.goto('file://' + path.join(ROOT, 'index.html') + '?lang=' + lang); await p.waitForTimeout(500);
   if (stills) {
     fs.mkdirSync(path.join(ROOT, '.stills'), { recursive: true });

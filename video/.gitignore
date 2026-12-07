@@ -2,3 +2,5 @@
 .frames/
 out/*.log
 out/*.mp4
+assets/clips/*.mov
+assets/clips/*.mp4

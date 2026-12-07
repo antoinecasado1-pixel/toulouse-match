@@ -72,7 +72,7 @@ const T=window.TEXT={
  en:{brand:'YOUR STUDIO',
   s1tag:'Highlight editing for pro footballers',s1a:'Your player’s best moments.',s1b:'Edited like a broadcast.',
   s2:['Goals.','Assists.','Key passes.'],s2sub:'Every action that gets noticed — cut, polished and ready to send.',
-  s3t:'See the work',s3sub:'Highlight edits made for professional players.',s3c:[['Goal','Cinematic finish'],['Assist','The pass that opens the game'],['Key pass','Vision, framed right']],
+  s3t:'See the work',s3sub:'Highlight edits made for professional players.',s3c:[['Goal','Cinematic finish'],['Assist','The pass that opens the game'],['Key pass','Vision, framed right']],reelC:[['Cinematic grade','Colour that feels like cinema'],['Dynamic cuts','Speed ramps on the beat'],['Made for socials','Vertical 3:4, ready to post']],ex:'Example',
   s4t:'Already trusted by pro players',s4sub:'A few of the players we’ve worked with',s4more:'+ many more',
   s5t:'What your players get',s5:[['Goal & assist reels','Every decisive action, cut to the beat.'],['Season highlight films','Your player’s story, told in minutes.'],['Ready to send','Clean exports for clubs, scouts and socials.']],
   s6a:'Let’s make your player’s',s6b:'next highlight.',contact:'@YOUR_HANDLE  ·  contact@yourstudio.com',cta:'Message us',
@@ -80,13 +80,13 @@ const T=window.TEXT={
  fr:{brand:'VOTRE STUDIO',
   s1tag:'Montage highlights pour joueurs pros',s1a:'Les meilleurs moments',s1b:'de votre joueur, en pro.',
   s2:['Buts.','Passes décisives.','Passes clés.'],s2sub:'Chaque action qui marque les esprits — montée, soignée, prête à envoyer.',
-  s3t:'Nos réalisations',s3sub:'Des montages highlights pour joueurs professionnels.',s3c:[['But','Une finition cinématique'],['Passe décisive','La passe qui ouvre le jeu'],['Passe clé','La vision, bien mise en scène']],
+  s3t:'Nos réalisations',s3sub:'Des montages highlights pour joueurs professionnels.',reelC:[['\u00c9talonnage cin\u00e9','Un rendu cin\u00e9ma'],['Coupes dynamiques','Speed ramps sur le rythme'],['Pens\u00e9 r\u00e9seaux','Vertical 3:4, pr\u00eat \u00e0 poster']],ex:'Exemple',s3c:[['But','Une finition cinématique'],['Passe décisive','La passe qui ouvre le jeu'],['Passe clé','La vision, bien mise en scène']],
   s4t:'Déjà la confiance de joueurs pros',s4sub:'Quelques joueurs avec qui nous avons travaillé',s4more:'+ beaucoup d’autres',
   s5t:'Ce que reçoivent vos joueurs',s5:[['Reels buts & passes d.','Chaque action décisive, montée sur le rythme.'],['Films de saison','L’histoire de votre joueur, en quelques minutes.'],['Prêt à envoyer','Exports propres pour clubs, recruteurs et réseaux.']],
   s6a:'Créons le prochain highlight',s6b:'de votre joueur.',contact:'@VOTRE_COMPTE  ·  contact@votrestudio.com',cta:'Écrivez-nous',
   labels:['Intro','Ce qu’on monte','Nos réalisations','Nos joueurs','Ce que vous avez','Contact']}
 }[LANG];
-const ASSETS=window.ASSETS||{players:{},clips:[]};
+const ASSETS=window.ASSETS||{players:{}};const reel=ASSETS.reel||null;
 const PLAYERS=[
  {slug:'reverson',fn:'Damienus',ln:'Reverson',club:'FC ZÜRICH',c:'#2f6fe0',ini:'DR'},
  {slug:'oniel',fn:'Don',ln:'O’Niel',club:'AJAX',c:'#e0243a',ini:'DO'},
@@ -177,22 +177,22 @@ function drawClip(c,kind,lt){const W=c.width,H=c.height,x=c.getContext('2d'),S=S
 /* ---------- S3 work 10.4-21.4 ---------- */
 const dyn=[];
 (function(){const s=scene(10.4,21.4,2);
- const t=h('div','abs',null,{left:'120px',top:'150px'});s.appendChild(t);
- reveal(t,T.s3t,'h',{fontSize:'104px'},10.8);const sb=h('div','sub',T.s3sub,{marginTop:'10px'});t.appendChild(sb);fade(sb,11.3,.7);
+ const t=h('div','abs',null,{left:'120px',top:reel?'140px':'150px'});s.appendChild(t);
+ reveal(t,T.s3t,'h',{fontSize:reel?'92px':'104px'},10.8);const sb=h('div','sub',T.s3sub,{marginTop:'10px'});t.appendChild(sb);fade(sb,11.3,.7);
  const kinds=['goal','assist','key'];
- for(let i=0;i<3;i++){const x=70+i*(560+50),y=430,st=11.0+i*.45;
-  const c=h('div','card3',null,{left:x+'px',top:y+'px'});s.appendChild(c);
-  const sc=h('div','screen');c.appendChild(sc);
-  const real=ASSETS.clips[i];let media;
+ for(let i=0;i<3;i++){const W=reel?400:560,H=reel?533:315,x=reel?290+i*470:70+i*610,y=reel?345:430,st=11.0+i*.45;
+  const c=h('div','card3',null,{left:x+'px',top:y+'px',width:W+'px'});s.appendChild(c);
+  const sc=h('div','screen',null,{width:W+'px',height:H+'px'});c.appendChild(sc);
+  const real=reel?{dir:reel.dir,n:reel.n,off:reel.offsets[i]}:null;let media;
   if(real){media=h('img');sc.appendChild(media)}else{media=h('canvas');media.width=1120;media.height=630;sc.appendChild(media)}
-  sc.appendChild(h('div','chip',T.s3c[i][0].toUpperCase()));
+  sc.appendChild(h('div','chip',reel?(T.ex+' 0'+(i+1)).toUpperCase():T.s3c[i][0].toUpperCase()));
   [['left:12px;top:12px;border-right:0;border-bottom:0','0'],['right:12px;top:12px;border-left:0;border-bottom:0'],['left:12px;bottom:18px;border-right:0;border-top:0'],['right:12px;bottom:18px;border-left:0;border-top:0']].forEach(p=>{const k=h('div','corner');k.style.cssText+=p[0];sc.appendChild(k)});
   sc.appendChild(h('div','progbg'));const pg=h('div','prog');sc.appendChild(pg);
-  A(pg,[{width:'0'},{width:'560px'}],st+.4,10.4-(i*.45),'linear');
-  const cap=h('div','cap',T.s3c[i][0]+'<small>'+T.s3c[i][1]+'</small>');c.appendChild(cap);
+  A(pg,[{width:'0'},{width:W+'px'}],st+.4,10.4-(i*.45),'linear');
+  const cc=reel?T.reelC[i]:T.s3c[i];const cap=h('div','cap',cc[0]+'<small>'+cc[1]+'</small>');c.appendChild(cap);
   A(c,[{opacity:0,transform:'translateY(160px) rotateX(18deg) scale(.92)'},{opacity:1,transform:'none'}],st,1.0);
   A(cap,[{opacity:0},{opacity:1}],st+.6,.6);
-  dyn.push(t=>{const lt=t-st;if(lt<0)return;if(real){const n=real.n,f=Math.floor(lt*30)%n+1;return setImg(media,real.dir+'/f_'+String(f).padStart(4,'0')+'.jpg')}drawClip(media,kinds[i],lt+i*.6)});
+  dyn.push(t=>{const lt=t-st;if(lt<0)return;if(real){const n=real.n,f=Math.floor((lt+(real.off||0))*30)%n+1;return setImg(media,real.dir+'/f_'+String(f).padStart(4,'0')+'.jpg')}drawClip(media,kinds[i],lt+i*.6)});
  }
 })();
 function setImg(img,src){if(img.getAttribute('src')===src)return;img.src=src;return img.decode().catch(()=>{})}
