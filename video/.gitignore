@@ -1,0 +1,4 @@
+.stills/
+.frames/
+out/*.log
+out/*.mp4
