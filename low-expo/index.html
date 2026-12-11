@@ -209,10 +209,12 @@
    ===================================================================== */
 const CONTROLS = [
   { key: 'intensity',  label: 'Intensité',      min: 0,    max: 100, step: 1,    master: true },
-  { key: 'exposure',   label: 'Exposition',     min: -2,   max: 0.5, step: 0.05, fmt: v => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' },
+  { key: 'exposure',   label: 'Exposition',     min: -2.5, max: 0.5, step: 0.05, fmt: v => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' },
   { key: 'contrast',   label: 'Contraste',      min: -100, max: 100, step: 1 },
   { key: 'highlights', label: 'Hautes lumières',min: -100, max: 100, step: 1 },
   { key: 'shadows',    label: 'Ombres',         min: -100, max: 100, step: 1 },
+  { key: 'blacks',     label: 'Noirs écrasés',  min: 0,    max: 100, step: 1 },
+  { key: 'clarity',    label: 'Clarté',         min: 0,    max: 100, step: 1 },
   { key: 'saturation', label: 'Saturation',     min: -100, max: 100, step: 1 },
   { key: 'warmth',     label: 'Chaleur',        min: -100, max: 100, step: 1 },
   { key: 'fade',       label: 'Voile mat',      min: 0,    max: 100, step: 1 },
@@ -221,11 +223,11 @@ const CONTROLS = [
 ];
 
 const PRESETS = [
-  { id: 'low',      name: 'Low Expo',  p: { intensity: 100, exposure: -0.70, contrast: 18, highlights: -35, shadows: -20, saturation: -12, warmth: 8,   fade: 0, grain: 18, vignette: 25 } },
-  { id: 'anfield',  name: 'Anfield',   p: { intensity: 100, exposure: -0.45, contrast: 22, highlights: -30, shadows: -10, saturation: 6,   warmth: 4,   fade: 0, grain: 10, vignette: 18 } },
-  { id: 'dusk',     name: 'Dusk',      p: { intensity: 100, exposure: -1.00, contrast: 12, highlights: -25, shadows: -15, saturation: -28, warmth: 45,  fade: 6, grain: 25, vignette: 35 } },
-  { id: 'overcast', name: 'Overcast',  p: { intensity: 100, exposure: -0.60, contrast: 20, highlights: -30, shadows: -25, saturation: -35, warmth: -14, fade: 0, grain: 18, vignette: 25 } },
-  { id: 'paris',    name: 'Paris',     p: { intensity: 100, exposure: -0.55, contrast: 28, highlights: -40, shadows: -10, saturation: 2,   warmth: 6,   fade: 0, grain: 8,  vignette: 12 } },
+  { id: 'low',      name: 'Low Expo',  p: { intensity: 100, exposure: -1.10, contrast: 40, highlights: 20,  shadows: 0,  blacks: 12, clarity: 28, saturation: 32,  warmth: 4,   fade: 0, grain: 8,  vignette: 18 } },
+  { id: 'deep',     name: 'Deep',      p: { intensity: 100, exposure: -1.50, contrast: 48, highlights: 28,  shadows: -8, blacks: 22, clarity: 32, saturation: 36,  warmth: 6,   fade: 0, grain: 8,  vignette: 26 } },
+  { id: 'soft',     name: 'Soft',      p: { intensity: 100, exposure: -0.70, contrast: 28, highlights: 8,   shadows: 8,  blacks: 6,  clarity: 16, saturation: 20,  warmth: 3,   fade: 0, grain: 6,  vignette: 12 } },
+  { id: 'dusk',     name: 'Dusk',      p: { intensity: 100, exposure: -1.20, contrast: 26, highlights: 10,  shadows: 5,  blacks: 12, clarity: 20, saturation: -18, warmth: 42,  fade: 5, grain: 18, vignette: 30 } },
+  { id: 'overcast', name: 'Overcast',  p: { intensity: 100, exposure: -0.95, contrast: 36, highlights: 8,   shadows: 0,  blacks: 14, clarity: 30, saturation: -22, warmth: -12, fade: 0, grain: 12, vignette: 22 } },
 ];
 
 const state = { ...PRESETS[0].p };
@@ -243,19 +245,22 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 function buildLUT(p) {
   const lut = new Float32Array(256);
   const gain = Math.pow(2, p.exposure);
-  const h = p.highlights / 100, s = p.shadows / 100, c = p.contrast / 100, f = p.fade / 100;
+  const h = p.highlights / 100, s = p.shadows / 100, c = p.contrast / 100;
+  const bp = (p.blacks / 100) * 0.11, f = p.fade / 100;
   for (let i = 0; i < 256; i++) {
     // 1. exposition en lumière linéaire
     let y = l2s(Math.min(1, S2L[i] * gain));
-    // 2. hautes lumières : on retient (ou on ouvre) le haut de la courbe
-    y *= 1 + h * 0.38 * smooth(0.3, 1.0, y);
-    // 3. ombres : on creuse (ou on débouche) le bas de la courbe
-    const lo = 1 - smooth(0, 0.6, y);
-    if (s < 0) y *= 1 + s * 0.6 * lo; else y += s * 0.22 * lo * (1 - y);
-    // 4. contraste : courbe en S autour du milieu
-    if (c >= 0) { const sc = y * y * (3 - 2 * y); y += (sc - y) * Math.min(1, c * 2.0); }
+    // 2. contraste : courbe en S (creuse les ombres, ouvre le haut)
+    if (c >= 0) { const sc = y * y * (3 - 2 * y); y += (sc - y) * c * 2.6; }
     else y += (0.5 - y) * (-c) * 0.6;
-    // 5. voile mat : remonte légèrement les noirs
+    // 3. ombres : on creuse (ou on débouche) le bas de la courbe
+    const lo = 1 - smooth(0, 0.55, y);
+    if (s < 0) y *= 1 + s * 0.65 * lo; else y += s * 0.22 * lo * (1 - y);
+    // 4. hautes lumières : on rabat (ou on ouvre) l'épaule de la courbe
+    y += h * 0.5 * smooth(0.3, 0.95, y) * (y - 0.3);
+    // 5. noirs écrasés : on remonte le point noir
+    y = (y - bp) / (1 - bp);
+    // 6. voile mat : remonte légèrement les noirs
     y = f * 0.14 + y * (1 - f * 0.14);
     lut[i] = Math.min(1, Math.max(0, y)) * 255;
   }
@@ -320,6 +325,43 @@ function applyFilter(src, dst, w, h, p, grainCell) {
       }
       dst[o + 3] = 255;
     }
+  }
+  if (p.clarity > 0) clarityPass(dst, w, h, (p.clarity / 100) * 0.9 * k);
+}
+
+/* Clarté : contraste local (masque flou à grand rayon sur la luminance) */
+function boxBlur(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  const inv = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) {               // horizontal
+    const row = y * w; let acc = 0;
+    for (let i = -r; i <= r; i++) acc += src[row + Math.min(w - 1, Math.max(0, i))];
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = acc * inv;
+      acc += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {               // vertical
+    let acc = 0;
+    for (let i = -r; i <= r; i++) acc += tmp[Math.min(h - 1, Math.max(0, i)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = acc * inv;
+      acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+function clarityPass(d, w, h, amount) {
+  const n = w * h, L = new Float32Array(n);
+  for (let j = 0, o = 0; j < n; j++, o += 4) L[j] = 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2];
+  const r = Math.max(3, Math.round(Math.min(w, h) * 0.018));
+  const B = boxBlur(boxBlur(L, w, h, r), w, h, r);
+  for (let j = 0, o = 0; j < n; j++, o += 4) {
+    const t = L[j] / 127.5 - 1;
+    const wgt = 1 - 0.65 * t * t;                      // surtout dans les tons moyens
+    let dl = (L[j] - B[j]) * amount * wgt;
+    if (dl > 45) dl = 45; else if (dl < -45) dl = -45; // pas de halos violents
+    d[o] += dl; d[o + 1] += dl; d[o + 2] += dl;
   }
 }
 
@@ -607,7 +649,7 @@ function toast(msg) {
 
 /* init */
 syncAll(); markPreset();
-window.__lowexpo = { state, applyFilter, loadFile };   // utile pour les tests
+window.__lowexpo = { state, applyFilter, loadFile, PRESETS };   // utile pour les tests
 })();
 </script>
 </body>
