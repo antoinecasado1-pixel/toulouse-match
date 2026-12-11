@@ -140,6 +140,11 @@
   }
   input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #f1ece4; border: 0; box-shadow: 0 1px 6px rgba(0,0,0,.6); }
 
+  details.adv { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
+  details.adv summary { cursor: pointer; color: var(--accent); font-size: 13.5px; padding: 10px 0; list-style: none; }
+  details.adv summary::-webkit-details-marker { display: none; }
+  details.adv summary::before { content: '+ '; }
+  details.adv[open] summary::before { content: '− '; }
   .row-actions { display: flex; gap: 8px; margin-top: 8px; }
   .row-actions .btn { flex: 1; padding: 9px 12px; font-size: 14px; }
   .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
@@ -188,6 +193,10 @@
       <div class="card">
         <h3>Réglages</h3>
         <div id="sliders"></div>
+        <details class="adv">
+          <summary>Plus de réglages</summary>
+          <div id="slidersAdv"></div>
+        </details>
         <div class="row-actions">
           <button class="btn" id="reset" type="button">Réinitialiser le look</button>
         </div>
@@ -210,24 +219,25 @@
 const CONTROLS = [
   { key: 'intensity',  label: 'Intensité',      min: 0,    max: 100, step: 1,    master: true },
   { key: 'exposure',   label: 'Exposition',     min: -2.5, max: 0.5, step: 0.05, fmt: v => (v > 0 ? '+' : '') + v.toFixed(2) + ' EV' },
+  { key: 'whitePoint', label: 'Point blanc',    min: 150,  max: 250, step: 1 },
   { key: 'contrast',   label: 'Contraste',      min: -100, max: 100, step: 1 },
-  { key: 'highlights', label: 'Hautes lumières',min: -100, max: 100, step: 1 },
-  { key: 'shadows',    label: 'Ombres',         min: -100, max: 100, step: 1 },
-  { key: 'blacks',     label: 'Noirs écrasés',  min: 0,    max: 100, step: 1 },
-  { key: 'clarity',    label: 'Clarté',         min: 0,    max: 100, step: 1 },
   { key: 'saturation', label: 'Saturation',     min: -100, max: 100, step: 1 },
   { key: 'warmth',     label: 'Chaleur',        min: -100, max: 100, step: 1 },
-  { key: 'fade',       label: 'Voile mat',      min: 0,    max: 100, step: 1 },
-  { key: 'grain',      label: 'Grain',          min: 0,    max: 100, step: 1 },
+  { key: 'clarity',    label: 'Clarté',         min: 0,    max: 100, step: 1 },
   { key: 'vignette',   label: 'Vignettage',     min: 0,    max: 100, step: 1 },
+  { key: 'grain',      label: 'Grain',          min: 0,    max: 100, step: 1 },
+  { key: 'highlights', label: 'Hautes lumières',min: -100, max: 100, step: 1, adv: true },
+  { key: 'shadows',    label: 'Ombres',         min: -100, max: 100, step: 1, adv: true },
+  { key: 'blacks',     label: 'Noirs écrasés',  min: 0,    max: 100, step: 1, adv: true },
+  { key: 'fade',       label: 'Voile mat',      min: 0,    max: 100, step: 1, adv: true },
 ];
 
 const PRESETS = [
-  { id: 'low',      name: 'Low Expo',  p: { intensity: 100, exposure: -1.10, contrast: 40, highlights: 20,  shadows: 0,  blacks: 12, clarity: 28, saturation: 32,  warmth: 4,   fade: 0, grain: 8,  vignette: 18 } },
-  { id: 'deep',     name: 'Deep',      p: { intensity: 100, exposure: -1.50, contrast: 48, highlights: 28,  shadows: -8, blacks: 22, clarity: 32, saturation: 36,  warmth: 6,   fade: 0, grain: 8,  vignette: 26 } },
-  { id: 'soft',     name: 'Soft',      p: { intensity: 100, exposure: -0.70, contrast: 28, highlights: 8,   shadows: 8,  blacks: 6,  clarity: 16, saturation: 20,  warmth: 3,   fade: 0, grain: 6,  vignette: 12 } },
-  { id: 'dusk',     name: 'Dusk',      p: { intensity: 100, exposure: -1.20, contrast: 26, highlights: 10,  shadows: 5,  blacks: 12, clarity: 20, saturation: -18, warmth: 42,  fade: 5, grain: 18, vignette: 30 } },
-  { id: 'overcast', name: 'Overcast',  p: { intensity: 100, exposure: -0.95, contrast: 36, highlights: 8,   shadows: 0,  blacks: 14, clarity: 30, saturation: -22, warmth: -12, fade: 0, grain: 12, vignette: 22 } },
+  { id: 'low',      name: 'Low Expo',  p: { intensity: 100, exposure: -1.00, whitePoint: 212, contrast: 12, saturation: 20,  warmth: 3,   clarity: 25, vignette: 16, grain: 8,  highlights: 0, shadows: 0,  blacks: 6,  fade: 0 } },
+  { id: 'deep',     name: 'Deep',      p: { intensity: 100, exposure: -1.50, whitePoint: 198, contrast: 22, saturation: 26,  warmth: 5,   clarity: 30, vignette: 24, grain: 8,  highlights: 0, shadows: -5, blacks: 14, fade: 0 } },
+  { id: 'soft',     name: 'Soft',      p: { intensity: 100, exposure: -0.60, whitePoint: 228, contrast: 6,  saturation: 14,  warmth: 3,   clarity: 15, vignette: 10, grain: 6,  highlights: 0, shadows: 8,  blacks: 4,  fade: 0 } },
+  { id: 'dusk',     name: 'Dusk',      p: { intensity: 100, exposure: -1.20, whitePoint: 195, contrast: 14, saturation: -18, warmth: 42,  clarity: 15, vignette: 30, grain: 18, highlights: 0, shadows: 0,  blacks: 10, fade: 5 } },
+  { id: 'overcast', name: 'Overcast',  p: { intensity: 100, exposure: -0.90, whitePoint: 205, contrast: 20, saturation: -22, warmth: -12, clarity: 25, vignette: 22, grain: 12, highlights: 0, shadows: 0,  blacks: 10, fade: 0 } },
 ];
 
 const state = { ...PRESETS[0].p };
@@ -237,31 +247,51 @@ let activePreset = 'low';
    Moteur de filtre (canvas 2D, pixel par pixel — marche aussi sur iOS,
    où ctx.filter n'existe pas)
    ===================================================================== */
-const S2L = new Float32Array(256);
-for (let i = 0; i < 256; i++) { const c = i / 255; S2L[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
-const l2s = v => v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-function buildLUT(p) {
+/* Médiane et 99e centile de luminance (0..255) : servent à caler les blancs
+   et à ne pas creuser une photo déjà sombre */
+function lumaStats(d) {
+  const hist = new Uint32Array(256);
+  const n = d.length >> 2;
+  for (let o = 0; o < d.length; o += 4) hist[(0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]) | 0]++;
+  let acc = 0, p50 = 0, p99 = 255, got50 = false;
+  for (let i = 0; i < 256; i++) {
+    acc += hist[i];
+    if (!got50 && acc >= n * 0.5) { p50 = i; got50 = true; }
+    if (acc >= n * 0.99) { p99 = i; break; }
+  }
+  return { p50, p99 };
+}
+
+/* Courbe de tons, calée sur les photos de référence :
+   - mi-tons assombris par une courbe gamma (y = x^γ), pas par un contraste en S
+     qui boucherait les ombres ;
+   - les blancs sont recalés automatiquement : le 99e centile de la photo
+     tombe toujours sur le « point blanc » (~208/255 dans les références). */
+function buildLUT(p, st) {
   const lut = new Float32Array(256);
-  const gain = Math.pow(2, p.exposure);
+  // -1 EV ≈ γ 1.45 ; une photo déjà sombre (médiane basse) est moins creusée
+  const dark = 0.4 + 0.6 * smooth(30, 110, st.p50);
+  const gam = 1 + (Math.pow(2, -p.exposure * 0.54) - 1) * (p.exposure < 0 ? dark : 1);
   const h = p.highlights / 100, s = p.shadows / 100, c = p.contrast / 100;
   const bp = (p.blacks / 100) * 0.11, f = p.fade / 100;
-  for (let i = 0; i < 256; i++) {
-    // 1. exposition en lumière linéaire
-    let y = l2s(Math.min(1, S2L[i] * gain));
-    // 2. contraste : courbe en S (creuse les ombres, ouvre le haut)
-    if (c >= 0) { const sc = y * y * (3 - 2 * y); y += (sc - y) * c * 2.6; }
+  const tone = x => {
+    let y = Math.pow(x, gam);
+    if (c >= 0) { const sc = y * y * (3 - 2 * y); y += (sc - y) * c * 2.0; }   // contraste en S (léger)
     else y += (0.5 - y) * (-c) * 0.6;
-    // 3. ombres : on creuse (ou on débouche) le bas de la courbe
-    const lo = 1 - smooth(0, 0.55, y);
+    const lo = 1 - smooth(0, 0.55, y);                                           // ombres
     if (s < 0) y *= 1 + s * 0.65 * lo; else y += s * 0.22 * lo * (1 - y);
-    // 4. hautes lumières : on rabat (ou on ouvre) l'épaule de la courbe
-    y += h * 0.5 * smooth(0.3, 0.95, y) * (y - 0.3);
-    // 5. noirs écrasés : on remonte le point noir
-    y = (y - bp) / (1 - bp);
-    // 6. voile mat : remonte légèrement les noirs
-    y = f * 0.14 + y * (1 - f * 0.14);
+    y += h * 0.5 * smooth(0.3, 0.95, y) * (y - 0.3);                             // hautes lumières
+    return y;
+  };
+  const T = p.whitePoint / 255;
+  const t99 = tone(Math.min(1, Math.max(0.05, st.p99 / 255)));
+  const W = Math.min(1, (T * (1 - bp) + bp) / Math.max(t99, 1e-4));   // ne jamais éclaircir le haut
+  for (let i = 0; i < 256; i++) {
+    let y = tone(i / 255) * W;
+    y = (y - bp) / (1 - bp);                               // noirs écrasés
+    y = f * 0.14 + y * (1 - f * 0.14);                     // voile mat
     lut[i] = Math.min(1, Math.max(0, y)) * 255;
   }
   return lut;
@@ -276,8 +306,8 @@ function noise(x, y) {
 }
 
 /* src et dst peuvent être le même tableau. */
-function applyFilter(src, dst, w, h, p, grainCell) {
-  const lut = buildLUT(p);
+function applyFilter(src, dst, w, h, p, grainCell, st) {
+  const lut = buildLUT(p, st || lumaStats(src));
   const sat = 1 + p.saturation / 100;
   const wm = p.warmth / 100;
   const mulR = 1 + 0.13 * wm, mulG = 1 + 0.015 * wm, mulB = 1 - 0.17 * wm;
@@ -377,6 +407,7 @@ const EXPORT_MAX_SIDE = 4096;
 let source = null;      // HTMLImageElement | HTMLCanvasElement (taille réelle)
 let sourceName = 'photo';
 let srcData = null;     // ImageData originale (aperçu)
+let srcStats = { p50: 128, p99: 255 };   // médiane / 99e centile de la source
 let outData = null;     // ImageData filtrée (aperçu)
 let showingOriginal = false;
 
@@ -406,6 +437,7 @@ function setSource(el, name) {
   vctx.drawImage(el, 0, 0, w, h);
   srcData = vctx.getImageData(0, 0, w, h);
   outData = vctx.createImageData(w, h);
+  srcStats = lumaStats(srcData.data);
 
   stage.classList.remove('empty');
   $('controls').hidden = false;
@@ -425,7 +457,7 @@ function render() {
   if (!srcData) return;
   if (showingOriginal) { vctx.putImageData(srcData, 0, 0); return; }
   const cell = Math.max(1, Math.round(Math.max(view.width, view.height) / 1100));
-  applyFilter(srcData.data, outData.data, view.width, view.height, state, cell);
+  applyFilter(srcData.data, outData.data, view.width, view.height, state, cell, srcStats);
   vctx.putImageData(outData, 0, 0);
 }
 
@@ -456,7 +488,7 @@ function setOriginal(on) {
 /* =====================================================================
    UI : presets + curseurs
    ===================================================================== */
-const slidersEl = $('sliders');
+const slidersEl = $('sliders'), slidersAdvEl = $('slidersAdv');
 const sliderRefs = {};
 for (const c of CONTROLS) {
   const wrap = document.createElement('div');
@@ -476,7 +508,7 @@ for (const c of CONTROLS) {
     state[c.key] = base[c.key]; syncSlider(c); scheduleRender();
   });
   wrap.append(lab, out, inp);
-  slidersEl.appendChild(wrap);
+  (c.adv ? slidersAdvEl : slidersEl).appendChild(wrap);
   sliderRefs[c.key] = { inp, out, c };
 }
 function syncSlider(c) {
@@ -649,7 +681,7 @@ function toast(msg) {
 
 /* init */
 syncAll(); markPreset();
-window.__lowexpo = { state, applyFilter, loadFile, PRESETS };   // utile pour les tests
+window.__lowexpo = { state, applyFilter, loadFile, PRESETS, lumaStats };   // utile pour les tests
 })();
 </script>
 </body>
