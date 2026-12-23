@@ -1,19 +1,28 @@
-# 🎈 Blank app template
+# 🌳 Arbre généalogique
 
-A simple Streamlit app template for you to modify!
+Application Streamlit pour construire l'arbre généalogique d'une famille.
+Au premier lancement, complétez la fiche de la première personne, ou utilisez
+« Restaurer une copie » pour reprendre un arbre existant.
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://blank-app-template.streamlit.app/)
+## Lancer l'application
 
-### How to run it on your own machine
+```
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
 
-1. Install the requirements
+## Utilisation
 
-   ```
-   $ pip install -r requirements.txt
-   ```
+1. Choisissez une personne dans la barre de gauche.
+2. Ajoutez un père ou une mère, un enfant, un(e) conjoint(e), un frère ou une sœur.
+3. Complétez ou corrigez sa fiche dans l'onglet « Fiche de la personne ».
 
-2. Run the app
+## Vos données
 
-   ```
-   $ streamlit run streamlit_app.py
-   ```
+L'arbre est enregistré dans `data/famille.json`, exclu de Git pour que les
+informations de la famille ne soient pas publiées avec le code. Pensez à
+utiliser « Télécharger une copie » régulièrement.
+
+L'application n'a pas de mot de passe : si vous la mettez en ligne, toute
+personne qui y accède peut lire et modifier l'arbre. Sur un hébergement comme
+Streamlit Community Cloud, le fichier peut aussi être effacé au redémarrage.
